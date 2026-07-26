@@ -1,0 +1,1828 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>Visual関数型プログラミング（Pythonコード変換付き）</title>
+  
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-BDSQP67VHE"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+
+    gtag('config', 'G-BDSQP67VHE');
+  </script>
+  
+  <style>
+    /* 全体レイアウト */
+    body {
+      margin: 0; 
+      padding: 0;
+      font-family: sans-serif;
+      box-sizing: border-box;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      flex: 0 0 auto;
+      background: #eee;
+      border-bottom: 1px solid #ccc;
+      padding: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header .title {
+      font-weight: bold;
+      font-size: 1.2em;
+      margin-left: 10px;
+    }
+    header .buttons { margin-right: 10px; }
+    header button { margin-left: 8px; }
+    
+    .main-container {
+      flex: 1 1 auto;
+      display: flex;
+      overflow: hidden;
+    }
+    /* ツールバー */
+    .sidebar {
+      width: 150px;
+      border-right: 1px solid #ccc;
+      background: #f9f9f9;
+      padding: 8px;
+      box-sizing: border-box;
+    }
+    .sidebar button[draggable="true"] {
+      display: block;
+      width: 100%;
+      margin-bottom: 8px;
+      cursor: move;
+    }
+    /* タブヘッダー */
+    .tab-header {
+      display: flex;
+      background: #ddd;
+      border-bottom: 1px solid #ccc;
+    }
+    .tab-header button {
+      flex: 1;
+      padding: 6px;
+      border: none;
+      background: #ddd;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    .tab-header button.active {
+      background: #fff;
+      border-bottom: 2px solid #333;
+    }
+    /* ワークスペースコンテナ */
+    .workspace-container {
+      position: relative;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    /* 各ワークスペース */
+    .workspace {
+      position: relative;
+      flex: 1;
+      border-right: 1px solid #ccc;
+      background: #fff;
+      overflow: auto;
+    }
+    .workspace textarea {
+      width: 100%;
+      height: 100%;
+      resize: none;
+      font-family: monospace;
+      font-size: 13px;
+      padding: 8px;
+      box-sizing: border-box;
+    }
+    
+    /* 設定パネル */
+    .settings {
+      width: 250px;
+      border-left: 1px solid #ccc;
+      background: #f9f9f9;
+      padding: 8px;
+      box-sizing: border-box;
+      overflow-y: auto;
+    }
+    .settings h2 { margin-top: 0; }
+    .settings label { display: block; margin: 6px 0 2px; font-weight: bold; }
+    .settings select,
+    .settings input[type="text"],
+    .settings textarea { width: 90%; margin-bottom: 8px; }
+    
+    /* コンソール */
+    .console {
+      flex: 0 0 120px;
+      border-top: 1px solid #ccc;
+      padding: 8px;
+      background: #fafafa;
+      overflow-y: auto;
+    }
+    
+    /* ブロックのスタイル */
+    .block {
+      position: absolute;
+      width: 120px;
+      height: 60px;
+      border: 2px solid #333;
+      border-radius: 6px;
+      box-shadow: 2px 2px 5px rgba(0,0,0,0.2);
+      cursor: move;
+      user-select: none;
+      text-align: center;
+      padding: 4px;
+      box-sizing: border-box;
+    }
+    /* 色分け */
+    .block[data-type="input"]    { background: #ccf; }
+    .block[data-type="map"]      { background: #cfc; }
+    .block[data-type="filter"]   { background: #fcc; }
+    .block[data-type="reduce"]   { background: #ffc; }
+    .block[data-type="display"]  { background: #cfe; }
+    .block[data-type="output"]   { background: #eee; }
+    
+    .block.selected { border-color: #ff0000; }
+    
+    /* 入出力ポートのコンテナ */
+    .input-port-container {
+      position: absolute;
+      left: -20px;
+      top: 0; bottom: 0;
+      width: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    .output-port-container {
+      position: absolute;
+      right: -20px;
+      top: 0; bottom: 0;
+      width: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    .port {
+      width: 12px; height: 12px;
+      background: #555;
+      border-radius: 50%;
+      cursor: pointer;
+      margin: 2px 0;
+      position: relative;
+    }
+    .port .remove-port {
+      position: absolute;
+      top: -6px; right: -6px;
+      width: 12px; height: 12px;
+      background: #f66;
+      color: white;
+      font-size: 10px;
+      text-align: center;
+      line-height: 12px;
+      border-radius: 50%;
+      cursor: pointer;
+      display: none;
+    }
+    .port:hover .remove-port {
+      display: block;
+    }
+    .add-port-btn {
+      width: 16px; height: 16px;
+      background: #6f6;
+      color: white; font-size: 12px;
+      text-align: center; line-height: 16px;
+      border-radius: 50%;
+      cursor: pointer;
+      margin-top: 4px;
+    }
+    
+    /* 接続線用SVG */
+    #connection-layer {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: auto;
+    }
+    .selected-line {
+      stroke: red !important;
+    }
+    .selection-rect {
+      position: absolute;
+      border: 2px dashed #666;
+      background: rgba(100, 100, 255, 0.2);
+      pointer-events: none;
+    }
+    
+    /* 小さく表示されるsummary */
+    .block-summary {
+      font-size: 10px;
+      color: #444;
+      position: absolute;
+      bottom: 2px;
+      left: 2px;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ヘッダー -->
+<header>
+  <div class="title">Visual関数型プログラミング</div>
+  <div class="buttons">
+    <button id="runBtn">実行</button>
+    <button id="clearBtn">クリア</button>
+    <button id="loadBtn">読込</button>
+    <button id="deleteConnBtn">選択削除</button>
+  </div>
+</header>
+
+<!-- メインコンテナ -->
+<div class="main-container">
+  <!-- ツールバー -->
+  <div class="sidebar">
+    <button draggable="true" data-block-type="input" data-block-name="入力">入力ブロック</button>
+    <button draggable="true" data-block-type="map" data-block-name="Map">Mapブロック</button>
+    <button draggable="true" data-block-type="filter" data-block-name="Filter">Filterブロック</button>
+    <button draggable="true" data-block-type="reduce" data-block-name="Reduce">Reduceブロック</button>
+    <button draggable="true" data-block-type="display" data-block-name="表示">表示ブロック</button>
+    <button draggable="true" data-block-type="output" data-block-name="Output">Outputブロック</button>
+  </div>
+  
+  <!-- ワークスペースコンテナ（タブ付き） -->
+  <div class="workspace-container">
+    <div class="tab-header">
+      <button id="tabBlock" class="active">ブロック</button>
+      <button id="tabPython">Python</button>
+      <button id="tabPythonFor">Python for</button>
+    </div>
+    <!-- ブロックタブ -->
+    <div id="workspace" class="workspace">
+      <svg id="connection-layer"></svg>
+    </div>
+    <!-- Pythonタブ -->
+    <div id="pythonView" class="workspace" style="display:none;">
+      <textarea id="pythonCode" readonly></textarea>
+    </div>
+    <!-- Python-forタブ -->
+    <div id="pythonForView" class="workspace" style="display:none;">
+      <textarea id="pythonForCode" readonly></textarea>
+    </div>
+  </div>
+  
+  <!-- 設定パネル -->
+  <div class="settings" id="settingsPanel">
+    <h2>設定</h2>
+  </div>
+</div>
+
+<!-- コンソール -->
+<div class="console" id="consoleArea">
+  <div>実行結果</div>
+</div>
+
+<script>
+  /*===============================
+   * グローバル変数
+   *===============================*/
+  let blocks = [];
+  let connections = [];
+  let blockIdCounter = 0;
+  let connectionIdCounter = 0;
+  
+  // ドラッグ関連
+  let currentDragBlock = null;
+  let groupDragBlocks = [];
+  let dragStartPositions = [];
+  let startMouseX = 0, startMouseY = 0;
+  
+  // 接続線ドラッグ
+  let draggingPort = null;
+  let tempConnectionLine = null;
+  
+  // 範囲選択用
+  let selectionRect = null;
+  let selectionStartX = 0, selectionStartY = 0;
+  
+  const workspace = document.getElementById('workspace');
+  const consoleArea = document.getElementById('consoleArea');
+  
+  // タブ関連
+  const tabBlockBtn = document.getElementById('tabBlock');
+  const tabPythonBtn = document.getElementById('tabPython');
+  const tabPythonForBtn = document.getElementById('tabPythonFor');
+  const blockViewDiv = document.getElementById('workspace');
+  const pythonViewDiv = document.getElementById('pythonView');
+  const pythonForViewDiv = document.getElementById('pythonForView');
+  const pythonCodeTextArea = document.getElementById('pythonCode');
+  const pythonForCodeTextArea = document.getElementById('pythonForCode');
+  
+  // タブ切り替え処理
+  tabBlockBtn.addEventListener('click', () => {
+    tabBlockBtn.classList.add('active');
+    tabPythonBtn.classList.remove('active');
+    tabPythonForBtn.classList.remove('active');
+    blockViewDiv.style.display = 'block';
+    pythonViewDiv.style.display = 'none';
+    pythonForViewDiv.style.display = 'none';
+  });
+  tabPythonBtn.addEventListener('click', () => {
+    tabBlockBtn.classList.remove('active');
+    tabPythonBtn.classList.add('active');
+    tabPythonForBtn.classList.remove('active');
+    pythonCodeTextArea.value = convertToPython();
+    blockViewDiv.style.display = 'none';
+    pythonViewDiv.style.display = 'block';
+    pythonForViewDiv.style.display = 'none';
+  });
+  tabPythonForBtn.addEventListener('click', () => {
+    tabBlockBtn.classList.remove('active');
+    tabPythonBtn.classList.remove('active');
+    tabPythonForBtn.classList.add('active');
+    pythonForCodeTextArea.value = convertToPythonFor();
+    blockViewDiv.style.display = 'none';
+    pythonViewDiv.style.display = 'none';
+    pythonForViewDiv.style.display = 'block';
+  });
+  
+  /*===============================
+   * ドラッグ＆ドロップでブロック生成
+   *===============================*/
+  document.querySelectorAll('.sidebar button[draggable="true"]').forEach(btn => {
+    btn.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('blockType', btn.dataset.blockType);
+      e.dataTransfer.setData('blockName', btn.dataset.blockName);
+    });
+  });
+  workspace.addEventListener('dragover', (e) => { e.preventDefault(); });
+  workspace.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const blockType = e.dataTransfer.getData('blockType');
+    const blockName = e.dataTransfer.getData('blockName');
+    if (!blockType) return;
+    const rect = workspace.getBoundingClientRect();
+    let x = e.clientX - rect.left;
+    let y = e.clientY - rect.top;
+    // 中心に配置（ブロックサイズ120x60）
+    x -= 60;
+    y -= 30;
+    createBlock(blockName, blockType, x, y);
+  });
+  
+  /*===============================
+   * ヘッダーボタン
+   *===============================*/
+  document.getElementById('runBtn').addEventListener('click', runProgram);
+  document.getElementById('clearBtn').addEventListener('click', clearWorkspace);
+  document.getElementById('loadBtn').addEventListener('click', loadExampleData);
+  document.getElementById('deleteConnBtn').addEventListener('click', () => {
+    deleteSelectedConnections();
+  });
+  
+  /*===============================
+   * キー操作で削除
+   *===============================*/
+  document.addEventListener('keydown', (e) => {
+    const tag = e.target.tagName.toLowerCase();
+    if (['input','textarea','select'].includes(tag)) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      let initCount = connections.length;
+      connections = connections.filter(conn => !conn.selected);
+      if (connections.length < initCount) {
+        logToConsole(`${initCount - connections.length}本の接続線を削除しました。`);
+        drawConnections();
+      }
+      deleteSelectedBlocks();
+      e.preventDefault();
+    }
+  });
+  
+  /*===============================
+   * ワークスペースでのマウスダウン
+   *===============================*/
+  workspace.addEventListener('mousedown', (e) => {
+    const tag = e.target.tagName.toLowerCase();
+    if (['input','textarea','select'].includes(tag)) return;
+    onWorkspaceMouseDown(e);
+  });
+  
+  /*===============================
+   * ブロック作成
+   *===============================*/
+  function createBlock(displayName, type, x = 50, y = 50) {
+    const block = document.createElement('div');
+    block.className = 'block';
+    block.dataset.id = blockIdCounter++;
+    block.dataset.type = type;
+    block.dataset.param = "{}";
+    block.style.left = x + 'px';
+    block.style.top = y + 'px';
+    block.innerText = displayName;
+    
+    block.addEventListener('mousedown', onBlockMouseDown);
+    
+    // 複数入力ポート: inputブロック以外
+    if (type !== 'input') {
+      let inContainer = document.createElement('div');
+      inContainer.className = 'input-port-container';
+      addInputPort(block, inContainer);
+      let addBtn = document.createElement('div');
+      addBtn.className = 'add-port-btn';
+      addBtn.innerText = '+';
+      addBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        addInputPort(block, inContainer);
+      });
+      inContainer.appendChild(addBtn);
+      block.appendChild(inContainer);
+    }
+    // 出力ポート: outputブロック以外
+    if (type !== 'output') {
+      let outContainer = document.createElement('div');
+      outContainer.className = 'output-port-container';
+      let outPort = document.createElement('div');
+      outPort.className = 'port output-port';
+      outPort.addEventListener('mousedown', onPortMouseDown);
+      outContainer.appendChild(outPort);
+      block.appendChild(outContainer);
+    }
+    
+    // summary
+    let summary = document.createElement('div');
+    summary.className = 'block-summary';
+    summary.innerText = "";
+    block.appendChild(summary);
+    
+    workspace.appendChild(block);
+    blocks.push(block);
+  }
+  
+  function addInputPort(block, container) {
+    let port = document.createElement('div');
+    port.className = 'port input-port';
+    let removeBtn = document.createElement('div');
+    removeBtn.className = 'remove-port';
+    removeBtn.innerText = '×';
+    removeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeInputPort(block, port);
+    });
+    port.appendChild(removeBtn);
+    container.insertBefore(port, container.lastElementChild);
+  }
+  
+  function removeInputPort(block, port) {
+    let container = port.parentElement;
+    if (container.querySelectorAll('.port').length > 1) {
+      connections = connections.filter(conn => conn.toPort !== port);
+      port.remove();
+      drawConnections();
+    }
+  }
+  
+  /*===============================
+   * ブロッククリック
+   *===============================*/
+  function onBlockMouseDown(e) {
+    if (e.target.classList.contains('port')) return;
+    const block = this;
+    if (!e.shiftKey && !block.classList.contains('selected')) {
+      blocks.forEach(b => b.classList.remove('selected'));
+      block.classList.add('selected');
+    } else if (e.shiftKey) {
+      block.classList.toggle('selected');
+    }
+    currentDragBlock = block;
+    groupDragBlocks = blocks.filter(b => b.classList.contains('selected'));
+    dragStartPositions = groupDragBlocks.map(b => ({
+      block: b,
+      startX: parseFloat(b.style.left),
+      startY: parseFloat(b.style.top)
+    }));
+    startMouseX = e.clientX;
+    startMouseY = e.clientY;
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
+    e.stopPropagation();
+    showBlockSettings(block);
+    updateConnectionsSelectedState();
+  }
+  
+  /*===============================
+   * マウス移動（ドラッグ）
+   *===============================*/
+  function onMouseMove(e) {
+    if (draggingPort && tempConnectionLine) {
+      const x1 = parseFloat(tempConnectionLine.getAttribute('data-x1'));
+      const y1 = parseFloat(tempConnectionLine.getAttribute('data-y1'));
+      const x2 = e.clientX - workspace.getBoundingClientRect().left;
+      const y2 = e.clientY - workspace.getBoundingClientRect().top;
+      const curve = makeCurvePath(x1, y1, x2, y2);
+      tempConnectionLine.setAttribute('d', curve);
+      return;
+    }
+    if (currentDragBlock) {
+      const dx = e.clientX - startMouseX;
+      const dy = e.clientY - startMouseY;
+      dragStartPositions.forEach(item => {
+        item.block.style.left = (item.startX + dx) + 'px';
+        item.block.style.top = (item.startY + dy) + 'px';
+      });
+      drawConnections();
+    }
+  }
+  
+  /*===============================
+   * マウスアップ
+   *===============================*/
+  function onMouseUp(e) {
+    currentDragBlock = null;
+    groupDragBlocks = [];
+    dragStartPositions = [];
+    if (draggingPort && tempConnectionLine) {
+      const dropTarget = document.elementFromPoint(e.clientX, e.clientY);
+      if (dropTarget && dropTarget.classList.contains('input-port')) {
+        const fromBlock = draggingPort.closest('.block');
+        const toBlock = dropTarget.closest('.block');
+        if (fromBlock && toBlock && fromBlock !== toBlock) {
+          connections.push({
+            from: fromBlock,
+            fromPort: draggingPort,
+            to: toBlock,
+            toPort: dropTarget,
+            selected: false,
+            connId: connectionIdCounter++
+          });
+        }
+      }
+      tempConnectionLine.remove();
+      tempConnectionLine = null;
+      draggingPort = null;
+      drawConnections();
+    }
+    document.removeEventListener('mousemove', onMouseMove);
+    document.removeEventListener('mouseup', onMouseUp);
+    updateConnectionsSelectedState();
+  }
+  
+  /*===============================
+   * 範囲選択
+   *===============================*/
+  function onWorkspaceMouseDown(e) {
+    if (e.target.classList.contains('block') || e.target.classList.contains('port')) return;
+    blocks.forEach(b => b.classList.remove('selected'));
+    selectionRect = document.createElement('div');
+    selectionRect.className = 'selection-rect';
+    selectionStartX = e.clientX - workspace.getBoundingClientRect().left;
+    selectionStartY = e.clientY - workspace.getBoundingClientRect().top;
+    selectionRect.style.left = selectionStartX + 'px';
+    selectionRect.style.top = selectionStartY + 'px';
+    selectionRect.style.width = '0px';
+    selectionRect.style.height = '0px';
+    workspace.appendChild(selectionRect);
+    function onMouseMoveSelect(ev) {
+      const x2 = ev.clientX - workspace.getBoundingClientRect().left;
+      const y2 = ev.clientY - workspace.getBoundingClientRect().top;
+      selectionRect.style.left = Math.min(selectionStartX, x2) + 'px';
+      selectionRect.style.top = Math.min(selectionStartY, y2) + 'px';
+      selectionRect.style.width = Math.abs(x2 - selectionStartX) + 'px';
+      selectionRect.style.height = Math.abs(y2 - selectionStartY) + 'px';
+    }
+    function onMouseUpSelect(ev) {
+      const rect = selectionRect.getBoundingClientRect();
+      blocks.forEach(b => {
+        const bRect = b.getBoundingClientRect();
+        if (bRect.left >= rect.left && bRect.right <= rect.right &&
+            bRect.top >= rect.top && bRect.bottom <= rect.bottom) {
+          b.classList.add('selected');
+        }
+      });
+      selectionRect.remove();
+      selectionRect = null;
+      document.removeEventListener('mousemove', onMouseMoveSelect);
+      document.removeEventListener('mouseup', onMouseUpSelect);
+      updateConnectionsSelectedState();
+    }
+    document.addEventListener('mousemove', onMouseMoveSelect);
+    document.addEventListener('mouseup', onMouseUpSelect);
+  }
+  
+  /*===============================
+   * ポートドラッグ（出力ポート）
+   *===============================*/
+  function onPortMouseDown(e) {
+    if (!this.classList.contains('output-port')) return;
+    draggingPort = this;
+    e.stopPropagation();
+    const viewRect = workspace.getBoundingClientRect();
+    const portRect = this.getBoundingClientRect();
+    const x1 = portRect.left + portRect.width/2 - viewRect.left;
+    const y1 = portRect.top + portRect.height/2 - viewRect.top;
+    const svg = document.getElementById('connection-layer');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('stroke', 'blue');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('data-x1', x1);
+    path.setAttribute('data-y1', y1);
+    path.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const cid = parseInt(ev.currentTarget.dataset.connId);
+      const targetConn = connections.find(c => c.connId === cid);
+      if (targetConn) {
+        targetConn.selected = !targetConn.selected;
+        ev.currentTarget.classList.toggle('selected-line', targetConn.selected);
+      }
+    });
+    svg.appendChild(path);
+    tempConnectionLine = path;
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
+  }
+  
+  /*===============================
+   * 接続線描画
+   *===============================*/
+  function makeCurvePath(x1, y1, x2, y2) {
+    const mx = (x1 + x2) / 2;
+    return `M ${x1},${y1} C ${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+  }
+  function drawConnections() {
+    const svg = document.getElementById('connection-layer');
+    svg.innerHTML = '';
+    connections.forEach(conn => {
+      const fromRect = conn.fromPort.getBoundingClientRect();
+      const toRect = conn.toPort.getBoundingClientRect();
+      const viewRect = workspace.getBoundingClientRect();
+      const x1 = fromRect.left + fromRect.width/2 - viewRect.left;
+      const y1 = fromRect.top + fromRect.height/2 - viewRect.top;
+      const x2 = toRect.left + toRect.width/2 - viewRect.left;
+      const y2 = toRect.top + toRect.height/2 - viewRect.top;
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('stroke', conn.selected ? 'red' : 'blue');
+      path.setAttribute('stroke-width', '2');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('d', makeCurvePath(x1, y1, x2, y2));
+      path.dataset.connId = conn.connId;
+      path.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const cid = parseInt(e.currentTarget.dataset.connId);
+        const targetConn = connections.find(c => c.connId === cid);
+        if (targetConn) {
+          targetConn.selected = !targetConn.selected;
+          e.currentTarget.classList.toggle('selected-line', targetConn.selected);
+        }
+      });
+      svg.appendChild(path);
+    });
+  }
+  
+  /*===============================
+   * 接続線の選択状態更新
+   *===============================*/
+  function updateConnectionsSelectedState() {
+    connections.forEach(conn => {
+      if (conn.from.classList.contains('selected') && conn.to.classList.contains('selected')) {
+        conn.selected = true;
+      } else {
+        conn.selected = false;
+      }
+    });
+    drawConnections();
+  }
+  
+  /*===============================
+   * 選択ブロック削除
+   *===============================*/
+  function deleteSelectedBlocks() {
+    const selectedBlocks = blocks.filter(b => b.classList.contains('selected'));
+    if (selectedBlocks.length > 0) {
+      selectedBlocks.forEach(sb => sb.remove());
+      blocks = blocks.filter(b => !selectedBlocks.includes(b));
+      connections = connections.filter(conn => 
+        !selectedBlocks.includes(conn.from) && !selectedBlocks.includes(conn.to)
+      );
+      logToConsole(`${selectedBlocks.length}個のブロックを削除しました。`);
+      drawConnections();
+    }
+  }
+  
+  /*===============================
+   * 選択接続線削除
+   *===============================*/
+  function deleteSelectedConnections() {
+    const initCount = connections.length;
+    connections = connections.filter(conn => !conn.selected);
+    if (connections.length < initCount) {
+      logToConsole(`${initCount - connections.length}本の接続線を削除しました。`);
+      drawConnections();
+    }
+  }
+  
+  /*===============================
+   * コンソール出力
+   *===============================*/
+  function logToConsole(msg) {
+    const div = document.createElement('div');
+    div.textContent = msg;
+    consoleArea.appendChild(div);
+    consoleArea.scrollTop = consoleArea.scrollHeight;
+  }
+  
+  /*===============================
+   * Pythonコード変換（ラムダ式版）
+   *===============================*/
+  function convertToPython() {
+    let visited = new Set();
+    let codeLines = [];
+    blocks.filter(b => b.dataset.type === 'output').forEach(b => {
+      codeLines = codeLines.concat( getCodeLines(b, visited, convertSingleBlockPython) );
+    });
+    return Array.from(new Set(codeLines)).join("\n");
+  }
+  
+  function convertSingleBlockPython(block) {
+    let param;
+    try { param = JSON.parse(block.dataset.param); } catch(e){ param = {}; }
+    const type = block.dataset.type;
+    const id = block.dataset.id;
+    if (type === 'input') {
+      let varName = param.varName || ("var" + id);
+      let dataType = param.dataType || "";
+      let dataValue = param.dataValue || "";
+      if (dataType === "value") {
+        return `${varName} = ${parseFloat(dataValue)||0}`;
+      } else if (dataType === "string") {
+        return `${varName} = "${dataValue}"`;
+      } else {
+        return `${varName} = ${dataValue}`;
+      }
+    }
+    // 入力取得
+    let inPorts = block.querySelectorAll('.input-port');
+    let inputVars = [];
+    inPorts.forEach(port => {
+      let conn = connections.find(c => c.toPort === port);
+      if (conn) {
+        let fromBlock = conn.from;
+        let fromParam;
+        try { fromParam = JSON.parse(fromBlock.dataset.param); } catch(e){ fromParam = {}; }
+        let fromName = fromParam.varName || ("var" + fromBlock.dataset.id);
+        inputVars.push(fromName);
+      } else {
+        inputVars.push("None");
+      }
+    });
+    if (type === 'map') {
+      if (param.mapMode === 'expression') {
+        let argList = (param.mapArgument||"x").split(',').map(s=>s.trim());
+        let expr = param.mapExpression||"x";
+        let joined = inputVars.join(', ');
+        let lambdaArgs = argList.join(', ');
+        return `var${id} = list(map(lambda ${lambdaArgs}: ${expr}, zip(${joined})))`;
+      } else {
+        let merged = "varMerged" + id;
+        let line1 = `${merged} = []`;
+        let line2 = inputVars.map(v => `${merged}.extend(${v})`).join("\n");
+        let resultLine = "";
+        if (param.mapType === 'multiply') {
+          let factor = parseFloat(param.mapFactor||"1");
+          resultLine = `var${id} = [ (v*${factor}) if isinstance(v,(int,float)) else v for v in ${merged} ]`;
+        } else if (param.mapType === 'add') {
+          let addend = parseFloat(param.mapAddend||"0");
+          resultLine = `var${id} = [ (v+${addend}) if isinstance(v,(int,float)) else v for v in ${merged} ]`;
+        } else if (param.mapType === 'power') {
+          let exp = parseFloat(param.mapExponent||"2");
+          resultLine = `var${id} = [ (v**${exp}) if isinstance(v,(int,float)) else v for v in ${merged} ]`;
+        } else {
+          resultLine = `var${id} = ${merged}  # map未設定`;
+        }
+        return `${line1}\n${line2}\n${resultLine}`;
+      }
+    } else if (type === 'filter') {
+      let merged = "varMerged" + id;
+      let line1 = `${merged} = []`;
+      let line2 = inputVars.map(v => `${merged}.extend(${v})`).join("\n");
+      let ft = param.filterType || "";
+      let resultLine = "";
+      if (ft === 'divisible') {
+        let divisor = parseFloat(param.filterDivisor||"1");
+        resultLine = `var${id} = list(filter(lambda x: x % ${divisor} == 0, ${merged}))`;
+      } else if (['>','<','>=','<=','equal'].includes(ft)) {
+        let threshold = parseFloat(param.filterThreshold||"0");
+        let op = ft === 'equal' ? '==' : ft;
+        resultLine = `var${id} = list(filter(lambda x: x ${op} ${threshold}, ${merged}))`;
+      } else {
+        resultLine = `var${id} = ${merged}  # filter未設定`;
+      }
+      return `${line1}\n${line2}\n${resultLine}`;
+    } else if (type === 'reduce') {
+      let merged = "varMerged" + id;
+      let line1 = `${merged} = []`;
+      let line2 = inputVars.map(v => `${merged}.extend(${v})`).join("\n");
+      let op = param.operation || "";
+      let resultLine = "";
+      if (op === "sum") resultLine = `var${id} = sum(${merged})`;
+      else if (op === "avg") resultLine = `var${id} = sum(${merged}) / len(${merged})`;
+      else if (op === "max") resultLine = `var${id} = max(${merged})`;
+      else if (op === "min") resultLine = `var${id} = min(${merged})`;
+      else if (op === "product") resultLine = `import math\nvar${id} = math.prod(${merged})`;
+      else if (op === "count") resultLine = `var${id} = len(${merged})`;
+      else resultLine = `var${id} = ${merged}  # reduce未設定`;
+      return `${line1}\n${line2}\n${resultLine}`;
+    } else if (type === 'display') {
+      let inVar = inputVars[0] || "None";
+      return `print(${inVar})  # 表示ブロック`;
+    } else if (type === 'output') {
+      let inVar = inputVars[0] || "None";
+      return `print("Output:", ${inVar})`;
+    } else {
+      let inVar = inputVars[0] || "None";
+      return `var${id} = ${inVar}  # 未知のブロックタイプ`;
+    }
+  }
+  
+  /*===============================
+   * Python-forコード変換（forループ版）
+   *===============================*/
+  function convertToPythonFor() {
+    let visited = new Set();
+    let codeLines = [];
+    blocks.filter(b => b.dataset.type === 'output').forEach(b => {
+      codeLines = codeLines.concat( getCodeLines(b, visited, convertSingleBlockPythonFor) );
+    });
+    return Array.from(new Set(codeLines)).join("\n");
+  }
+  
+  function convertSingleBlockPythonFor(block) {
+    let param;
+    try { param = JSON.parse(block.dataset.param); } catch(e){ param = {}; }
+    const type = block.dataset.type;
+    const id = block.dataset.id;
+    if (type === 'input') {
+      let varName = param.varName || ("var" + id);
+      let dataType = param.dataType || "";
+      let dataValue = param.dataValue || "";
+      if (dataType === "value") {
+        return `${varName} = ${parseFloat(dataValue)||0}`;
+      } else if (dataType === "string") {
+        return `${varName} = "${dataValue}"`;
+      } else {
+        return `${varName} = ${dataValue}`;
+      }
+    }
+    let inPorts = block.querySelectorAll('.input-port');
+    let inputVars = [];
+    inPorts.forEach(port => {
+      let conn = connections.find(c => c.toPort === port);
+      if (conn) {
+        let fromBlock = conn.from;
+        let fromParam;
+        try { fromParam = JSON.parse(fromBlock.dataset.param); } catch(e){ fromParam = {}; }
+        let fromName = fromParam.varName || ("var" + fromBlock.dataset.id);
+        inputVars.push(fromName);
+      } else {
+        inputVars.push("None");
+      }
+    });
+    if (type === 'map') {
+      if (param.mapMode === 'expression') {
+        let argList = (param.mapArgument||"x").split(',').map(s=>s.trim());
+        let expr = param.mapExpression||"x";
+        let merged = "varMerged" + id;
+        let outVar = "var" + id;
+        let lines = [];
+        lines.push(`${merged} = []`);
+        lines.push(`for vals in zip(${inputVars.join(', ')}) :`);
+        lines.push(`    ${merged}.append(vals)`);
+        lines.push(``);
+        lines.push(`${outVar} = []`);
+        lines.push(`for args in ${merged} :`);
+        lines.push(`    ${outVar}.append( ${expr} )  # 式内の変数は順番に対応`);
+        return lines.join("\n");
+      } else {
+        let merged = "varMerged" + id;
+        let outVar = "var" + id;
+        let lines = [];
+        lines.push(`${merged} = []`);
+        lines.push(`for arr in [${inputVars.join(', ')}] :`);
+        lines.push(`    ${merged}.extend(arr)`);
+        if (param.mapType === 'multiply') {
+          let factor = parseFloat(param.mapFactor||"1");
+          lines.push(`${outVar} = []`);
+          lines.push(`for v in ${merged} :`);
+          lines.push(`    ${outVar}.append(v * ${factor} if isinstance(v, (int,float)) else v)`);
+        } else if (param.mapType === 'add') {
+          let addend = parseFloat(param.mapAddend||"0");
+          lines.push(`${outVar} = []`);
+          lines.push(`for v in ${merged} :`);
+          lines.push(`    ${outVar}.append(v + ${addend} if isinstance(v, (int,float)) else v)`);
+        } else if (param.mapType === 'power') {
+          let exp = parseFloat(param.mapExponent||"2");
+          lines.push(`${outVar} = []`);
+          lines.push(`for v in ${merged} :`);
+          lines.push(`    ${outVar}.append(v ** ${exp} if isinstance(v, (int,float)) else v)`);
+        } else {
+          lines.push(`${outVar} = ${merged}  # map未設定`);
+        }
+        return lines.join("\n");
+      }
+    } else if (type === 'filter') {
+      let merged = "varMerged" + id;
+      let outVar = "var" + id;
+      let lines = [];
+      lines.push(`${merged} = []`);
+      lines.push(`for arr in [${inputVars.join(', ')}] :`);
+      lines.push(`    ${merged}.extend(arr)`);
+      let ft = param.filterType || "";
+      if (ft === 'divisible') {
+        let divisor = parseFloat(param.filterDivisor||"1");
+        lines.push(`${outVar} = []`);
+        lines.push(`for v in ${merged} :`);
+        lines.push(`    if v % ${divisor} == 0:`);
+        lines.push(`        ${outVar}.append(v)`);
+      } else if (['>','<','>=','<=','equal'].includes(ft)) {
+        let threshold = parseFloat(param.filterThreshold||"0");
+        let op = ft === 'equal' ? '==' : ft;
+        lines.push(`${outVar} = []`);
+        lines.push(`for v in ${merged} :`);
+        lines.push(`    if v ${op} ${threshold}:`);
+        lines.push(`        ${outVar}.append(v)`);
+      } else {
+        lines.push(`${outVar} = ${merged}  # filter未設定`);
+      }
+      return lines.join("\n");
+    } else if (type === 'reduce') {
+      let merged = "varMerged" + id;
+      let outVar = "var" + id;
+      let lines = [];
+      lines.push(`${merged} = []`);
+      lines.push(`for arr in [${inputVars.join(', ')}] :`);
+      lines.push(`    ${merged}.extend(arr)`);
+      let op = param.operation || "";
+      if (op === "sum") {
+        lines.push(`${outVar} = sum(${merged})`);
+      } else if (op === "avg") {
+        lines.push(`${outVar} = sum(${merged}) / len(${merged})`);
+      } else if (op === "max") {
+        lines.push(`${outVar} = max(${merged})`);
+      } else if (op === "min") {
+        lines.push(`${outVar} = min(${merged})`);
+      } else if (op === "product") {
+        lines.push(`import math`);
+        lines.push(`${outVar} = math.prod(${merged})`);
+      } else if (op === "count") {
+        lines.push(`${outVar} = len(${merged})`);
+      } else {
+        lines.push(`${outVar} = ${merged}  # reduce未設定`);
+      }
+      return lines.join("\n");
+    } else if (type === 'display') {
+      let inVar = inputVars[0] || "None";
+      return `print(${inVar})  # 表示ブロック`;
+    } else if (type === 'output') {
+      let inVar = inputVars[0] || "None";
+      return `print("Output:", ${inVar})`;
+    } else {
+      let inVar = inputVars[0] || "None";
+      return `var${id} = ${inVar}  # 未知のブロックタイプ`;
+    }
+  }
+  
+  /*===============================
+   * 再帰的に依存関係をたどってコード行を集める
+   *===============================*/
+  function getCodeLines(block, visited, convertFunc) {
+    if (visited.has(block.dataset.id)) return [];
+    let lines = [];
+    let inPorts = block.querySelectorAll('.input-port');
+    inPorts.forEach(port => {
+      let conns = connections.filter(c => c.toPort === port);
+      conns.forEach(conn => {
+        lines = lines.concat( getCodeLines(conn.from, visited, convertFunc) );
+      });
+    });
+    lines.push( convertFunc(block) );
+    visited.add(block.dataset.id);
+    return lines;
+  }
+  
+  /*===============================
+   * コンソール出力
+   *===============================*/
+  function logToConsole(msg) {
+    const div = document.createElement('div');
+    div.textContent = msg;
+    consoleArea.appendChild(div);
+    consoleArea.scrollTop = consoleArea.scrollHeight;
+  }
+  
+  /*===============================
+   * 設定パネル更新（updateBlockSummary / showBlockSettingsは上記の定義と同じ）
+   *===============================*/
+  function showBlockSettings(block) {
+    const settingsContent = document.getElementById('settingsPanel');
+    let param;
+    try {
+      param = JSON.parse(block.dataset.param);
+    } catch(e) {
+      param = {};
+    }
+    const type = block.dataset.type;
+    let html = `<h2>設定</h2>`;
+    html += `<div>ブロックID: ${block.dataset.id}</div>`;
+    html += `<div>種類: ${type}</div>`;
+    html += `<div>名前: ${block.innerText}</div>`;
+    if (type === 'input') {
+      html += `
+        <label>変数名</label>
+        <input type="text" id="varName" value="${param.varName||""}"/>
+        <label>データタイプ</label>
+        <select id="dataType">
+          <option value="">--選択--</option>
+          <option value="value" ${param.dataType==="value"?"selected":""}>値(数値)</option>
+          <option value="string" ${param.dataType==="string"?"selected":""}>文字列</option>
+          <option value="list" ${param.dataType==="list"?"selected":""}>リスト(JSON)</option>
+          <option value="object" ${param.dataType==="object"?"selected":""}>オブジェクト(JSON)</option>
+          <option value="image" ${param.dataType==="image"?"selected":""}>画像(URL/Base64)</option>
+        </select>
+        <label>データ内容</label>
+        <textarea id="dataValue" rows="3">${param.dataValue||""}</textarea>
+      `;
+    } else if (type === 'output') {
+      html += `
+        <label>変数名</label>
+        <input type="text" id="varName" value="${param.varName||""}"/>
+        <div>※Outputブロック：特に処理はありません</div>
+      `;
+    } else if (type === 'map') {
+      html += `
+        <label>マップモード</label>
+        <label><input type="radio" name="mapMode" value="default" ${(!param.mapMode||param.mapMode==="default")?"checked":""}> 従来の操作</label>
+        <label><input type="radio" name="mapMode" value="expression" ${param.mapMode==="expression"?"checked":""}> 式入力</label>
+        <div id="mapModeContainer"></div>
+      `;
+    } else if (type === 'filter') {
+      html += `
+        <label>フィルタ条件</label>
+        <select id="filterType">
+          <option value="">--選択--</option>
+          <option value="divisible" ${param.filterType==="divisible"?"selected":""}>%割り切れる</option>
+          <option value=">" ${param.filterType===">"?"selected":""}>&gt;</option>
+          <option value="<" ${param.filterType==="<"?"selected":""}>&lt;</option>
+          <option value=">=" ${param.filterType===">="?"selected":""}>≥</option>
+          <option value="<=" ${param.filterType==="<="?"selected":""}>≤</option>
+          <option value="equal" ${param.filterType==="equal"?"selected":""}>==</option>
+        </select>
+        <div id="filterParamDiv"></div>
+      `;
+    } else if (type === 'reduce') {
+      html += `
+        <label>演算</label>
+        <select id="reduceOp">
+          <option value="">--選択--</option>
+          <option value="sum" ${param.operation==="sum"?"selected":""}>和(sum)</option>
+          <option value="avg" ${param.operation==="avg"?"selected":""}>平均(avg)</option>
+          <option value="max" ${param.operation==="max"?"selected":""}>最大(max)</option>
+          <option value="min" ${param.operation==="min"?"selected":""}>最小(min)</option>
+          <option value="product" ${param.operation==="product"?"selected":""}>積(product)</option>
+          <option value="count" ${param.operation==="count"?"selected":""}>個数(count)</option>
+        </select>
+      `;
+    } else if (type === 'display') {
+      html += `<div>※表示ブロック：設定はありません</div>`;
+    }
+    settingsContent.innerHTML = html;
+    
+    if (type === 'input') {
+      const varNameInput = document.getElementById('varName');
+      const dtSel = document.getElementById('dataType');
+      const dvTxt = document.getElementById('dataValue');
+      varNameInput.addEventListener('input', () => {
+        param.varName = varNameInput.value;
+        block.dataset.param = JSON.stringify(param);
+        updateBlockSummary(block);
+      });
+      dtSel.addEventListener('change', () => {
+        param.dataType = dtSel.value;
+        block.dataset.param = JSON.stringify(param);
+        updateBlockSummary(block);
+      });
+      dvTxt.addEventListener('input', () => {
+        param.dataValue = dvTxt.value;
+        block.dataset.param = JSON.stringify(param);
+        updateBlockSummary(block);
+      });
+    } else if (type === 'output') {
+      const varNameInput = document.getElementById('varName');
+      varNameInput.addEventListener('input', () => {
+        param.varName = varNameInput.value;
+        block.dataset.param = JSON.stringify(param);
+        updateBlockSummary(block);
+      });
+    } else if (type === 'map') {
+      const radios = document.getElementsByName('mapMode');
+      const mapModeContainer = document.getElementById('mapModeContainer');
+      function updateMapMode() {
+        let mode = "default";
+        for (const r of radios) {
+          if (r.checked) { mode = r.value; break; }
+        }
+        param.mapMode = mode;
+        block.dataset.param = JSON.stringify(param);
+        if (mode === "expression") {
+          mapModeContainer.innerHTML = `
+            <label>引数(カンマ区切り)</label>
+            <input type="text" id="mapArgument" value="${param.mapArgument||"x"}" />
+            <label>式</label>
+            <input type="text" id="mapExpression" value="${param.mapExpression||"x"}" />
+          `;
+          document.getElementById('mapArgument').addEventListener('input', () => {
+            param.mapArgument = document.getElementById('mapArgument').value;
+            block.dataset.param = JSON.stringify(param);
+            updateBlockSummary(block);
+          });
+          document.getElementById('mapExpression').addEventListener('input', () => {
+            param.mapExpression = document.getElementById('mapExpression').value;
+            block.dataset.param = JSON.stringify(param);
+            updateBlockSummary(block);
+          });
+        } else {
+          mapModeContainer.innerHTML = `
+            <label>従来の操作</label>
+            <select id="mapType">
+              <option value="">--選択--</option>
+              <option value="multiply" ${param.mapType==="multiply"?"selected":""}>掛け算</option>
+              <option value="add" ${param.mapType==="add"?"selected":""}>加算</option>
+              <option value="power" ${param.mapType==="power"?"selected":""}>累乗</option>
+            </select>
+            <div id="mapParamDiv"></div>
+          `;
+          const mapTypeSel = document.getElementById('mapType');
+          const mapParamDiv = document.getElementById('mapParamDiv');
+          function updateMapParam() {
+            param.mapType = mapTypeSel.value;
+            block.dataset.param = JSON.stringify(param);
+            if (mapTypeSel.value === 'multiply') {
+              mapParamDiv.innerHTML = `<label>掛ける数値</label><input type="text" id="mapFactor" value="${param.mapFactor||""}" />`;
+              document.getElementById('mapFactor').addEventListener('input', () => {
+                param.mapFactor = document.getElementById('mapFactor').value;
+                block.dataset.param = JSON.stringify(param);
+                updateBlockSummary(block);
+              });
+            } else if (mapTypeSel.value === 'add') {
+              mapParamDiv.innerHTML = `<label>加える数値</label><input type="text" id="mapAddend" value="${param.mapAddend||""}" />`;
+              document.getElementById('mapAddend').addEventListener('input', () => {
+                param.mapAddend = document.getElementById('mapAddend').value;
+                block.dataset.param = JSON.stringify(param);
+                updateBlockSummary(block);
+              });
+            } else if (mapTypeSel.value === 'power') {
+              mapParamDiv.innerHTML = `<label>指数</label><input type="text" id="mapExponent" value="${param.mapExponent||"2"}" />`;
+              document.getElementById('mapExponent').addEventListener('input', () => {
+                param.mapExponent = document.getElementById('mapExponent').value;
+                block.dataset.param = JSON.stringify(param);
+                updateBlockSummary(block);
+              });
+            } else {
+              mapParamDiv.innerHTML = "";
+            }
+          }
+          mapTypeSel.addEventListener('change', updateMapParam);
+          updateMapParam();
+        }
+      }
+      updateMapMode();
+      for (const r of radios) {
+        r.addEventListener('change', updateMapMode);
+      }
+    } else if (type === 'filter') {
+      const filterTypeSel = document.getElementById('filterType');
+      const filterParamDiv = document.getElementById('filterParamDiv');
+      function updateFilterParam() {
+        param.filterType = filterTypeSel.value;
+        block.dataset.param = JSON.stringify(param);
+        if (filterTypeSel.value === 'divisible') {
+          filterParamDiv.innerHTML = `<label>割る数値</label><input type="text" id="filterDivisor" value="${param.filterDivisor||""}" />`;
+          document.getElementById('filterDivisor').addEventListener('input', () => {
+            param.filterDivisor = document.getElementById('filterDivisor').value;
+            block.dataset.param = JSON.stringify(param);
+            updateBlockSummary(block);
+          });
+        } else if (['>', '<', '>=', '<=', 'equal'].includes(filterTypeSel.value)) {
+          filterParamDiv.innerHTML = `<label>閾値</label><input type="text" id="filterThreshold" value="${param.filterThreshold||""}" />`;
+          document.getElementById('filterThreshold').addEventListener('input', () => {
+            param.filterThreshold = document.getElementById('filterThreshold').value;
+            block.dataset.param = JSON.stringify(param);
+            updateBlockSummary(block);
+          });
+        } else {
+          filterParamDiv.innerHTML = "";
+        }
+      }
+      filterTypeSel.addEventListener('change', updateFilterParam);
+      updateFilterParam();
+    } else if (type === 'reduce') {
+      const reduceOpSel = document.getElementById('reduceOp');
+      reduceOpSel.addEventListener('change', () => {
+        param.operation = reduceOpSel.value;
+        block.dataset.param = JSON.stringify(param);
+        updateBlockSummary(block);
+      });
+    }
+  }
+  
+  /*===============================
+   * ブロック設定内容の更新(summary)
+   *===============================*/
+  function updateBlockSummary(block) {
+    let summary = block.querySelector('.block-summary');
+    if (!summary) {
+      summary = document.createElement('div');
+      summary.className = 'block-summary';
+      block.appendChild(summary);
+    }
+    let param;
+    try { param = JSON.parse(block.dataset.param); } catch(e){ param = {}; }
+    const type = block.dataset.type;
+    let text = "";
+    if (type === 'input') {
+      if (param.varName)  text += param.varName + " ";
+      if (param.dataType) text += "(" + param.dataType + ")";
+      if (param.dataValue) text += " = " + param.dataValue;
+    } else if (type === 'output') {
+      if (param.varName) text += "変数名:" + param.varName;
+      else text += "Output";
+    } else if (type === 'map') {
+      if (param.mapMode === "expression") {
+        text = `式:(${param.mapArgument||"x"}) => ${param.mapExpression||"x"}`;
+      } else {
+        if (param.mapType) text += "変換:" + param.mapType;
+        if (param.mapType === 'multiply' && param.mapFactor) text += "(" + param.mapFactor + ")";
+        if (param.mapType === 'add' && param.mapAddend)      text += "(" + param.mapAddend + ")";
+        if (param.mapType === 'power' && param.mapExponent)  text += "(^" + param.mapExponent + ")";
+      }
+    } else if (type === 'filter') {
+      if (param.filterType) {
+        text += "条件:" + param.filterType;
+        if (param.filterType === 'divisible' && param.filterDivisor) text += "(" + param.filterDivisor + ")";
+        if (['>', '<', '>=', '<=', 'equal'].includes(param.filterType) && param.filterThreshold) {
+          text += "(" + param.filterThreshold + ")";
+        }
+      }
+    } else if (type === 'reduce') {
+      if (param.operation) text += "演算:" + param.operation;
+    } else if (type === 'display') {
+      text = "表示ブロック";
+    }
+    summary.innerText = text;
+  }
+  
+  /*===============================
+   * ワークスペースクリア
+   *===============================*/
+  function clearWorkspace() {
+    blocks.forEach(b => b.remove());
+    blocks = [];
+    connections = [];
+    drawConnections();
+    logToConsole("ワークスペースをクリアしました。");
+  }
+  
+  /*===============================
+   * サンプル読込
+   *===============================*/
+  function loadExampleData() {
+    clearWorkspace();
+    let inBlock1 = createDemoBlock("入力", "input", 100, 100);
+    let inParam1 = { varName: "x", dataType: "value", dataValue: "2" };
+    inBlock1.dataset.param = JSON.stringify(inParam1);
+    updateBlockSummary(inBlock1);
+    
+    let inBlock2 = createDemoBlock("入力", "input", 100, 200);
+    let inParam2 = { varName: "y", dataType: "value", dataValue: "3" };
+    inBlock2.dataset.param = JSON.stringify(inParam2);
+    updateBlockSummary(inBlock2);
+    
+    let mapBlock = createDemoBlock("Map", "map", 300, 150);
+    let mapParam = { mapMode: "expression", mapArgument: "x,y", mapExpression: "x + y" };
+    mapBlock.dataset.param = JSON.stringify(mapParam);
+    updateBlockSummary(mapBlock);
+    
+    let dispBlock = createDemoBlock("表示", "display", 500, 150);
+    let outBlock = createDemoBlock("Output", "output", 700, 150);
+    
+    connections.push({
+      from: inBlock1, fromPort: inBlock1.querySelector('.output-port'),
+      to: mapBlock,   toPort: mapBlock.querySelectorAll('.input-port')[0],
+      selected: false, connId: connectionIdCounter++
+    });
+    let mapInContainer = mapBlock.querySelector('.input-port-container');
+    addInputPort(mapBlock, mapInContainer);
+    connections.push({
+      from: inBlock2, fromPort: inBlock2.querySelector('.output-port'),
+      to: mapBlock,   toPort: mapBlock.querySelectorAll('.input-port')[1],
+      selected: false, connId: connectionIdCounter++
+    });
+    connections.push({
+      from: mapBlock, fromPort: mapBlock.querySelector('.output-port'),
+      to: dispBlock,  toPort: dispBlock.querySelector('.input-port'),
+      selected: false, connId: connectionIdCounter++
+    });
+    connections.push({
+      from: dispBlock, fromPort: dispBlock.querySelector('.output-port'),
+      to: outBlock,    toPort: outBlock.querySelector('.input-port'),
+      selected: false, connId: connectionIdCounter++
+    });
+    
+    drawConnections();
+    logToConsole("サンプル構成を読み込みました。");
+  }
+  
+  function createDemoBlock(displayName, type, left, top) {
+    const block = document.createElement('div');
+    block.className = 'block';
+    block.dataset.id = blockIdCounter++;
+    block.dataset.type = type;
+    block.dataset.param = "{}";
+    block.style.left = left + 'px';
+    block.style.top = top + 'px';
+    block.innerText = displayName;
+    block.addEventListener('mousedown', onBlockMouseDown);
+    
+    if (type !== 'input') {
+      let inContainer = document.createElement('div');
+      inContainer.className = 'input-port-container';
+      addInputPort(block, inContainer);
+      let addBtn = document.createElement('div');
+      addBtn.className = 'add-port-btn';
+      addBtn.innerText = '+';
+      addBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        addInputPort(block, inContainer);
+      });
+      inContainer.appendChild(addBtn);
+      block.appendChild(inContainer);
+    }
+    if (type !== 'output') {
+      let outContainer = document.createElement('div');
+      outContainer.className = 'output-port-container';
+      let outPort = document.createElement('div');
+      outPort.className = 'port output-port';
+      outPort.addEventListener('mousedown', onPortMouseDown);
+      outContainer.appendChild(outPort);
+      block.appendChild(outContainer);
+    }
+    let summary = document.createElement('div');
+    summary.className = 'block-summary';
+    summary.innerText = "";
+    block.appendChild(summary);
+    workspace.appendChild(block);
+    blocks.push(block);
+    return block;
+  }
+  
+  /*===============================
+   * 実行ボタン：ブロック評価
+   *===============================*/
+  function runProgram() {
+    logToConsole("=== 実行開始 ===");
+    const outputBlocks = blocks.filter(b => b.dataset.type === 'output');
+    if (outputBlocks.length === 0) {
+      logToConsole("Outputブロックがありません。");
+      return;
+    }
+    outputBlocks.forEach(outBlock => {
+      const result = evaluateBlock(outBlock);
+      let summary = outBlock.querySelector('.block-summary');
+      if (!summary) {
+        summary = document.createElement('div');
+        summary.className = 'block-summary';
+        outBlock.appendChild(summary);
+      }
+      summary.innerText = "出力:" + JSON.stringify(result);
+      logToConsole(`Output(ID:${outBlock.dataset.id}): ${JSON.stringify(result)}`);
+    });
+    logToConsole("=== 実行終了 ===");
+  }
+  
+  /*===============================
+   * ブロック評価ロジック
+   *===============================*/
+  function zip(arrays) {
+    if (!arrays || arrays.length === 0) return [];
+    const minLen = Math.min(...arrays.map(a => a.length));
+    const result = [];
+    for (let i = 0; i < minLen; i++) {
+      let row = arrays.map(a => a[i]);
+      result.push(row);
+    }
+    return result;
+  }
+  
+  function evaluateBlock(block) {
+    let param;
+    try { param = JSON.parse(block.dataset.param); } catch(e){ param = {}; }
+    const type = block.dataset.type;
+    if (type === 'input') {
+      return parseInputData(param.dataType, param.dataValue);
+    }
+    let inputPorts = block.querySelectorAll('.input-port');
+    let inputArrays = [];
+    inputPorts.forEach(port => {
+      let conns = connections.filter(c => c.toPort === port);
+      conns.forEach(conn => {
+        let val = evaluateBlock(conn.from);
+        if (!Array.isArray(val)) val = [val];
+        inputArrays.push(val);
+      });
+    });
+    
+    switch(type) {
+      case 'map':
+        if (param.mapMode === 'expression') {
+          let argList = (param.mapArgument||"x").split(',').map(s => s.trim());
+          let expr = param.mapExpression||"x";
+          let zipped = zip(inputArrays);
+          try {
+            let f = new Function(...argList, "return " + expr);
+            return zipped.map(row => f(...row));
+          } catch(e) {
+            console.error("Map式エラー", e);
+            return [];
+          }
+        } else {
+          let combined = [];
+          inputArrays.forEach(arr => combined = combined.concat(arr));
+          return mapProcess(combined, param);
+        }
+      case 'filter':
+        let combinedFilter = [];
+        inputArrays.forEach(arr => combinedFilter = combinedFilter.concat(arr));
+        return filterProcess(combinedFilter, param);
+      case 'reduce':
+        let combinedReduce = [];
+        inputArrays.forEach(arr => combinedReduce = combinedReduce.concat(arr));
+        return reduceProcess(combinedReduce, param);
+      case 'display':
+        let combinedDisp = [];
+        inputArrays.forEach(arr => combinedDisp = combinedDisp.concat(arr));
+        return displayProcess(combinedDisp, block);
+      case 'output':
+        let combinedOut = [];
+        inputArrays.forEach(arr => combinedOut = combinedOut.concat(arr));
+        return combinedOut;
+      default:
+        let combined = [];
+        inputArrays.forEach(arr => combined = combined.concat(arr));
+        return combined;
+    }
+  }
+  
+  function parseInputData(dataType, dataValue) {
+    switch(dataType) {
+      case "value":  return parseFloat(dataValue) || 0;
+      case "string": return dataValue || "";
+      case "list":
+        try { return JSON.parse(dataValue); } catch { return []; }
+      case "object":
+        try { return JSON.parse(dataValue); } catch { return {}; }
+      case "image":  return dataValue;
+      default:       return dataValue;
+    }
+  }
+  
+  function mapProcess(value, param) {
+    if (!Array.isArray(value)) return value;
+    const mapType = param.mapType || "";
+    if (mapType === "multiply") {
+      const factor = parseFloat(param.mapFactor || "1");
+      return value.map(v => typeof v==='number' ? v*factor : v);
+    } else if (mapType === "add") {
+      const addend = parseFloat(param.mapAddend || "0");
+      return value.map(v => typeof v==='number' ? v+addend : v);
+    } else if (mapType === "power") {
+      const exp = parseFloat(param.mapExponent || "2");
+      return value.map(v => typeof v==='number' ? v**exp : v);
+    }
+    return value;
+  }
+  
+  function filterProcess(value, param) {
+    if (!Array.isArray(value)) return value;
+    const ft = param.filterType || "";
+    if (ft === "divisible") {
+      const divisor = parseFloat(param.filterDivisor||"1");
+      return value.filter(v => typeof v==='number' && v%divisor===0);
+    } else if (['>','<','>=','<=','equal'].includes(ft)) {
+      const threshold = parseFloat(param.filterThreshold||"0");
+      return value.filter(v => {
+        if (typeof v!=='number') return false;
+        switch(ft) {
+          case '>':   return v>threshold;
+          case '<':   return v<threshold;
+          case '>=':  return v>=threshold;
+          case '<=':  return v<=threshold;
+          case 'equal': return v===threshold;
+        }
+        return false;
+      });
+    }
+    return value;
+  }
+  
+  function reduceProcess(value, param) {
+    if (!Array.isArray(value)) return value;
+    const op = param.operation || "";
+    const nums = value.filter(v => typeof v==='number');
+    if (nums.length===0) return 0;
+    switch(op) {
+      case 'sum':     return nums.reduce((a,b)=>a+b,0);
+      case 'avg':     return nums.reduce((a,b)=>a+b,0)/nums.length;
+      case 'max':     return Math.max(...nums);
+      case 'min':     return Math.min(...nums);
+      case 'product': return nums.reduce((a,b)=>a*b,1);
+      case 'count':   return nums.length;
+      default:        return value;
+    }
+  }
+  
+  function displayProcess(value, block) {
+    let summary = block.querySelector('.block-summary');
+    summary.innerText = "表示:" + JSON.stringify(value);
+    return value;
+  }
+  
+  /*===============================
+   * Pythonコード変換（ラムダ式版）
+   *===============================*/
+  function convertToPython() {
+    let visited = new Set();
+    let codeLines = [];
+    blocks.filter(b => b.dataset.type === 'output').forEach(b => {
+      codeLines = codeLines.concat( getCodeLines(b, visited, convertSingleBlockPython) );
+    });
+    return Array.from(new Set(codeLines)).join("\n");
+  }
+  
+  /*===============================
+   * Python-forコード変換（forループ版）
+   *===============================*/
+  function convertToPythonFor() {
+    let visited = new Set();
+    let codeLines = [];
+    blocks.filter(b => b.dataset.type === 'output').forEach(b => {
+      codeLines = codeLines.concat( getCodeLines(b, visited, convertSingleBlockPythonFor) );
+    });
+    return Array.from(new Set(codeLines)).join("\n");
+  }
+  
+  /*===============================
+   * 再帰的に依存関係をたどってコード行を集める
+   *===============================*/
+  function getCodeLines(block, visited, convertFunc) {
+    if (visited.has(block.dataset.id)) return [];
+    let lines = [];
+    let inPorts = block.querySelectorAll('.input-port');
+    inPorts.forEach(port => {
+      let conns = connections.filter(c => c.toPort === port);
+      conns.forEach(conn => {
+        lines = lines.concat( getCodeLines(conn.from, visited, convertFunc) );
+      });
+    });
+    lines.push( convertFunc(block) );
+    visited.add(block.dataset.id);
+    return lines;
+  }
+  
+  function convertSingleBlockPython(block) {
+    let param;
+    try { param = JSON.parse(block.dataset.param); } catch(e){ param = {}; }
+    const type = block.dataset.type;
+    const id = block.dataset.id;
+    if (type === 'input') {
+      let varName = param.varName || ("var" + id);
+      let dataType = param.dataType || "";
+      let dataValue = param.dataValue || "";
+      if (dataType === "value") {
+        return `${varName} = ${parseFloat(dataValue)||0}`;
+      } else if (dataType === "string") {
+        return `${varName} = "${dataValue}"`;
+      } else {
+        return `${varName} = ${dataValue}`;
+      }
+    }
+    let inPorts = block.querySelectorAll('.input-port');
+    let inputVars = [];
+    inPorts.forEach(port => {
+      let conn = connections.find(c => c.toPort === port);
+      if (conn) {
+        let fromBlock = conn.from;
+        let fromParam;
+        try { fromParam = JSON.parse(fromBlock.dataset.param); } catch(e){ fromParam = {}; }
+        let fromName = fromParam.varName || ("var" + fromBlock.dataset.id);
+        inputVars.push(fromName);
+      } else {
+        inputVars.push("None");
+      }
+    });
+    if (type === 'map') {
+      if (param.mapMode === 'expression') {
+        let argList = (param.mapArgument||"x").split(',').map(s=>s.trim());
+        let expr = param.mapExpression||"x";
+        let joined = inputVars.join(', ');
+        let lambdaArgs = argList.join(', ');
+        return `var${id} = list(map(lambda ${lambdaArgs}: ${expr}, zip(${joined})))`;
+      } else {
+        let merged = "varMerged" + id;
+        let line1 = `${merged} = []`;
+        let line2 = inputVars.map(v => `${merged}.extend(${v})`).join("\n");
+        let resultLine = "";
+        if (param.mapType === 'multiply') {
+          let factor = parseFloat(param.mapFactor||"1");
+          resultLine = `var${id} = [ (v*${factor}) if isinstance(v,(int,float)) else v for v in ${merged} ]`;
+        } else if (param.mapType === 'add') {
+          let addend = parseFloat(param.mapAddend||"0");
+          resultLine = `var${id} = [ (v+${addend}) if isinstance(v,(int,float)) else v for v in ${merged} ]`;
+        } else if (param.mapType === 'power') {
+          let exp = parseFloat(param.mapExponent||"2");
+          resultLine = `var${id} = [ (v**${exp}) if isinstance(v,(int,float)) else v for v in ${merged} ]`;
+        } else {
+          resultLine = `var${id} = ${merged}  # map未設定`;
+        }
+        return `${line1}\n${line2}\n${resultLine}`;
+      }
+    } else if (type === 'filter') {
+      let merged = "varMerged" + id;
+      let line1 = `${merged} = []`;
+      let line2 = inputVars.map(v => `${merged}.extend(${v})`).join("\n");
+      let ft = param.filterType || "";
+      let resultLine = "";
+      if (ft === 'divisible') {
+        let divisor = parseFloat(param.filterDivisor||"1");
+        resultLine = `var${id} = list(filter(lambda x: x % ${divisor} == 0, ${merged}))`;
+      } else if (['>','<','>=','<=','equal'].includes(ft)) {
+        let threshold = parseFloat(param.filterThreshold||"0");
+        let op = ft === 'equal' ? '==' : ft;
+        resultLine = `var${id} = list(filter(lambda x: x ${op} ${threshold}, ${merged}))`;
+      } else {
+        resultLine = `var${id} = ${merged}  # filter未設定`;
+      }
+      return `${line1}\n${line2}\n${resultLine}`;
+    } else if (type === 'reduce') {
+      let merged = "varMerged" + id;
+      let line1 = `${merged} = []`;
+      let line2 = inputVars.map(v => `${merged}.extend(${v})`).join("\n");
+      let op = param.operation || "";
+      let resultLine = "";
+      if (op === "sum") resultLine = `var${id} = sum(${merged})`;
+      else if (op === "avg") resultLine = `var${id} = sum(${merged}) / len(${merged})`;
+      else if (op === "max") resultLine = `var${id} = max(${merged})`;
+      else if (op === "min") resultLine = `var${id} = min(${merged})`;
+      else if (op === "product") resultLine = `import math\nvar${id} = math.prod(${merged})`;
+      else if (op === "count") resultLine = `var${id} = len(${merged})`;
+      else resultLine = `var${id} = ${merged}  # reduce未設定`;
+      return `${line1}\n${line2}\n${resultLine}`;
+    } else if (type === 'display') {
+      let inVar = inputVars[0] || "None";
+      return `print(${inVar})  # 表示ブロック`;
+    } else if (type === 'output') {
+      let inVar = inputVars[0] || "None";
+      return `print("Output:", ${inVar})`;
+    } else {
+      let inVar = inputVars[0] || "None";
+      return `var${id} = ${inVar}  # 未知のブロックタイプ`;
+    }
+  }
+  
+  /*===============================
+   * コンソール出力
+   *===============================*/
+  function logToConsole(msg) {
+    const div = document.createElement('div');
+    div.textContent = msg;
+    consoleArea.appendChild(div);
+    consoleArea.scrollTop = consoleArea.scrollHeight;
+  }
+  
+  /*===============================
+   * 設定パネル（updateBlockSummary, showBlockSettingsは上記参照）
+   *===============================*/
+  
+  /*===============================
+   * ワークスペースクリア
+   *===============================*/
+  function clearWorkspace() {
+    blocks.forEach(b => b.remove());
+    blocks = [];
+    connections = [];
+    drawConnections();
+    logToConsole("ワークスペースをクリアしました。");
+  }
+  
+  /*===============================
+   * サンプル読込
+   *===============================*/
+  function loadExampleData() {
+    clearWorkspace();
+    let inBlock1 = createDemoBlock("入力", "input", 100, 100);
+    let inParam1 = { varName: "x", dataType: "value", dataValue: "2" };
+    inBlock1.dataset.param = JSON.stringify(inParam1);
+    updateBlockSummary(inBlock1);
+    
+    let inBlock2 = createDemoBlock("入力", "input", 100, 200);
+    let inParam2 = { varName: "y", dataType: "value", dataValue: "3" };
+    inBlock2.dataset.param = JSON.stringify(inParam2);
+    updateBlockSummary(inBlock2);
+    
+    let mapBlock = createDemoBlock("Map", "map", 300, 150);
+    let mapParam = { mapMode: "expression", mapArgument: "x,y", mapExpression: "x + y" };
+    mapBlock.dataset.param = JSON.stringify(mapParam);
+    updateBlockSummary(mapBlock);
+    
+    let dispBlock = createDemoBlock("表示", "display", 500, 150);
+    let outBlock = createDemoBlock("Output", "output", 700, 150);
+    
+    connections.push({
+      from: inBlock1, fromPort: inBlock1.querySelector('.output-port'),
+      to: mapBlock,   toPort: mapBlock.querySelectorAll('.input-port')[0],
+      selected: false, connId: connectionIdCounter++
+    });
+    let mapInContainer = mapBlock.querySelector('.input-port-container');
+    addInputPort(mapBlock, mapInContainer);
+    connections.push({
+      from: inBlock2, fromPort: inBlock2.querySelector('.output-port'),
+      to: mapBlock,   toPort: mapBlock.querySelectorAll('.input-port')[1],
+      selected: false, connId: connectionIdCounter++
+    });
+    connections.push({
+      from: mapBlock, fromPort: mapBlock.querySelector('.output-port'),
+      to: dispBlock,  toPort: dispBlock.querySelector('.input-port'),
+      selected: false, connId: connectionIdCounter++
+    });
+    connections.push({
+      from: dispBlock, fromPort: dispBlock.querySelector('.output-port'),
+      to: outBlock,    toPort: outBlock.querySelector('.input-port'),
+      selected: false, connId: connectionIdCounter++
+    });
+    
+    drawConnections();
+    logToConsole("サンプル構成を読み込みました。");
+  }
+  
+  function createDemoBlock(displayName, type, left, top) {
+    const block = document.createElement('div');
+    block.className = 'block';
+    block.dataset.id = blockIdCounter++;
+    block.dataset.type = type;
+    block.dataset.param = "{}";
+    block.style.left = left + 'px';
+    block.style.top = top + 'px';
+    block.innerText = displayName;
+    block.addEventListener('mousedown', onBlockMouseDown);
+    
+    if (type !== 'input') {
+      let inContainer = document.createElement('div');
+      inContainer.className = 'input-port-container';
+      addInputPort(block, inContainer);
+      let addBtn = document.createElement('div');
+      addBtn.className = 'add-port-btn';
+      addBtn.innerText = '+';
+      addBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        addInputPort(block, inContainer);
+      });
+      inContainer.appendChild(addBtn);
+      block.appendChild(inContainer);
+    }
+    if (type !== 'output') {
+      let outContainer = document.createElement('div');
+      outContainer.className = 'output-port-container';
+      let outPort = document.createElement('div');
+      outPort.className = 'port output-port';
+      outPort.addEventListener('mousedown', onPortMouseDown);
+      outContainer.appendChild(outPort);
+      block.appendChild(outContainer);
+    }
+    let summary = document.createElement('div');
+    summary.className = 'block-summary';
+    summary.innerText = "";
+    block.appendChild(summary);
+    workspace.appendChild(block);
+    blocks.push(block);
+    return block;
+  }
+</script>
+</body>
+</html>
