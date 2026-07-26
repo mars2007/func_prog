@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>関数型プログラミングIDE</title>
+    <style>
+        /* 基本レイアウト */
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: "Hiragino Kaku Gothic ProN", "メイリオ", sans-serif;
+        }
+
+        #toolbar {
+            width: 200px;
+            height: 100vh;
+            background-color: #f0f0f0;
+            position: fixed;
+            left: 0;
+            top: 0;
+            padding: 20px;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+        }
+
+        #canvas {
+            margin-left: 220px;
+            padding: 20px;
+            min-height: 100vh;
+            background-color: #fff;
+        }
+
+        /* ブロックの基本スタイル */
+        .block {
+            width: 150px;
+            padding: 10px;
+            margin: 10px;
+            background-color: #4CAF50;
+            color: white;
+            border-radius: 5px;
+            cursor: move;
+            user-select: none;
+        }
+
+        .function-block { background-color: #2196F3; }
+        .input-block { background-color: #FF9800; }
+        .output-block { background-color: #9C27B0; }
+    </style>
+</head>
+<body>
+    <div id="toolbar">
+        <h2>ツール</h2>
+        <div class="block function-block" draggable="true">Map関数</div>
+        <div class="block function-block" draggable="true">Reduce関数</div>
+        <div class="block function-block" draggable="true">Filter関数</div>
+        <div class="block input-block" draggable="true">入力</div>
+        <div class="block output-block" draggable="true">出力</div>
+    </div>
+
+    <div id="canvas">
+        <h1>作業スペース</h1>
+        <!-- ブロックをドロップする場所 -->
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const blocks = document.querySelectorAll('.block');
+            const canvas = document.getElementById('canvas');
+            let draggedElement = null;
+            let dragStartX = 0;
+            let dragStartY = 0;
+
+            // ツールバーのブロックのドラッグ設定
+            blocks.forEach(block => {
+                block.addEventListener('dragstart', (e) => {
+                    if (block.parentElement.id === 'toolbar') {
+                        const blockData = {
+                            text: block.innerHTML,
+                            classes: block.className,
+                            isFromToolbar: true
+                        };
+                        e.dataTransfer.setData('application/json', JSON.stringify(blockData));
+                    }
+                });
+            });
+
+            // キャンバス上のイベント設定
+            canvas.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+            });
+
+            canvas.addEventListener('drop', (e) => {
+                e.preventDefault();
+                const canvasRect = canvas.getBoundingClientRect();
+
+                // ドラッグ中の要素が存在する場合（キャンバス内での移動）
+                if (draggedElement) {
+                    const x = e.clientX - canvasRect.left;
+                    const y = e.clientY - canvasRect.top;
+                    
+                    draggedElement.style.left = x + 'px';
+                    draggedElement.style.top = y + 'px';
+                    draggedElement = null;
+                    return;
+                }
+
+                // ツールバーからの新規ブロック作成
+                try {
+                    const data = JSON.parse(e.dataTransfer.getData('application/json'));
+                    if (data.isFromToolbar) {
+                        const newBlock = document.createElement('div');
+                        newBlock.className = data.classes;
+                        newBlock.innerHTML = data.text;
+                        newBlock.draggable = true;
+                        newBlock.style.position = 'absolute';
+                        
+                        // マウスの位置に正確に配置
+                        const x = e.clientX - canvasRect.left;
+                        const y = e.clientY - canvasRect.top;
+                        newBlock.style.left = x + 'px';
+                        newBlock.style.top = y + 'px';
+
+                        // キャンバス内のブロックのドラッグ開始イベント
+                        newBlock.addEventListener('dragstart', (e) => {
+                            draggedElement = newBlock;
+                            const rect = newBlock.getBoundingClientRect();
+                            
+                            // ドラッグ開始時のマウス位置を記録
+                            dragStartX = e.clientX - rect.left;
+                            dragStartY = e.clientY - rect.top;
+                            
+                            // ドラッグ中の見た目を設定
+                            e.dataTransfer.setDragImage(newBlock, dragStartX, dragStartY);
+                        });
+
+                        canvas.appendChild(newBlock);
+                    }
+                } catch (error) {
+                    console.error('ドロップ処理でエラーが発生しました:', error);
+                }
+            });
+
+            // ドラッグ終了時の処理
+            document.addEventListener('dragend', (e) => {
+                if (draggedElement && e.dataTransfer.dropEffect === 'none') {
+                    draggedElement = null;
+                }
+            });
+        });
+    </script>
+</body>
+</html> 
