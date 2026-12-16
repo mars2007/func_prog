@@ -1812,6 +1812,213 @@
     blocks.push(block);
     return block;
   }
+
+  /* ==========================================================
+   * 安定化パッチ：評価処理とPython変換を共通のデータフローに統一
+   * ========================================================== */
+  function readBlockParam(block) {
+    try { return JSON.parse(block.dataset.param || '{}'); } catch (_) { return {}; }
+  }
+  function safePythonName(name, fallback) {
+    const cleaned = String(name || fallback).replace(/[^A-Za-z0-9_]/g, '_');
+    return /^[A-Za-z_]/.test(cleaned) ? cleaned : '_' + cleaned;
+  }
+  function pythonString(value) { return JSON.stringify(String(value ?? '')); }
+  function toPythonLiteral(value) {
+    if (value === null) return 'None';
+    if (value === true) return 'True';
+    if (value === false) return 'False';
+    if (typeof value === 'string') return pythonString(value);
+    if (typeof value === 'number') return Number.isFinite(value) ? String(value) : 'None';
+    if (Array.isArray(value)) return '[' + value.map(toPythonLiteral).join(', ') + ']';
+    if (typeof value === 'object') return '{' + Object.entries(value).map(([k, v]) => pythonString(k) + ': ' + toPythonLiteral(v)).join(', ') + '}';
+    return 'None';
+  }
+  function pythonLiteral(type, value) {
+    if (type === 'string' || type === 'image') return pythonString(value);
+    if (type === 'value') {
+      const n = Number(value);
+      return Number.isFinite(n) ? String(n) : '0';
+    }
+    if (type === 'list' || type === 'object') {
+      try { return toPythonLiteral(JSON.parse(value || (type === 'list' ? '[]' : '{}'))); }
+      catch (_) { return type === 'list' ? '[]' : '{}'; }
+    }
+    return 'None';
+  }
+  function connectedBlocks(block) {
+    return Array.from(block.querySelectorAll('.input-port')).map(port => {
+      const c = connections.find(item => item.toPort === port);
+      return c ? c.from : null;
+    });
+  }
+  function blockOutputName(block) {
+    const p = readBlockParam(block);
+    return block.dataset.type === 'input'
+      ? safePythonName(p.varName, 'var' + block.dataset.id)
+      : 'var' + block.dataset.id;
+  }
+
+  // グラフを循環検出付きで評価する。Reduceのスカラー結果もそのまま保持する。
+  function evaluateBlock(block, memo = new Map(), visiting = new Set()) {
+    if (!block) throw new Error('接続先ブロックが見つかりません。');
+    const id = String(block.dataset.id);
+    if (memo.has(id)) return memo.get(id);
+    if (visiting.has(id)) throw new Error('ブロック間の接続に循環があります（ID: ' + id + '）。');
+    visiting.add(id);
+    const p = readBlockParam(block);
+    const type = block.dataset.type;
+    let result;
+    if (type === 'input') {
+      result = parseInputData(p.dataType, p.dataValue);
+    } else {
+      const inputs = connectedBlocks(block).map(src => src ? evaluateBlock(src, memo, visiting) : undefined);
+      const arrays = inputs.map(v => Array.isArray(v) ? v : (v === undefined ? [] : [v]));
+      const merged = arrays.flat();
+      switch (type) {
+        case 'map':
+          if (p.mapMode === 'expression') {
+            const args = String(p.mapArgument || 'x').split(',').map(x => x.trim()).filter(Boolean);
+            if (!args.length || arrays.length !== args.length) throw new Error('Mapの引数の数と入力ポート数を一致させてください。');
+            const expr = String(p.mapExpression || args[0]);
+            if (!args.every(a => /^[A-Za-z_][A-Za-z0-9_]*$/.test(a))) throw new Error('Mapの引数名が不正です。');
+            const fn = new Function(...args, '"use strict"; return (' + expr + ');');
+            result = zip(arrays).map(row => fn(...row));
+          } else result = mapProcess(merged, p);
+          break;
+        case 'filter': result = filterProcess(merged, p); break;
+        case 'reduce': result = reduceProcess(merged, p); break;
+        case 'display': result = merged; displayProcess(result, block); break;
+        case 'output': result = inputs.length ? (inputs[0] === undefined ? [] : inputs[0]) : []; break;
+        default: result = merged;
+      }
+    }
+    visiting.delete(id);
+    memo.set(id, result);
+    return result;
+  }
+
+  function runProgram() {
+    logToConsole('=== 実行開始 ===');
+    const outs = blocks.filter(b => b.dataset.type === 'output');
+    if (!outs.length) { logToConsole('Outputブロックがありません。'); return; }
+    try {
+      const memo = new Map();
+      outs.forEach(out => {
+        const value = evaluateBlock(out, memo, new Set());
+        const summary = out.querySelector('.block-summary');
+        if (summary) summary.textContent = '出力: ' + JSON.stringify(value);
+        logToConsole('Output(ID:' + out.dataset.id + '): ' + JSON.stringify(value));
+      });
+      logToConsole('=== 実行終了 ===');
+    } catch (err) {
+      logToConsole('エラー: ' + err.message);
+      console.error(err);
+    }
+  }
+
+  function buildPython(forLoop) {
+    const lines = [];
+    const emitted = new Set();
+    const active = new Set();
+    const outputBlocks = blocks.filter(b => b.dataset.type === 'output');
+    function emit(block) {
+      const id = String(block.dataset.id);
+      if (emitted.has(id)) return;
+      if (active.has(id)) throw new Error('接続に循環があります（ID: ' + id + '）。');
+      active.add(id);
+      const sources = connectedBlocks(block);
+      sources.forEach(src => { if (src) emit(src); });
+      const p = readBlockParam(block), type = block.dataset.type;
+      const out = blockOutputName(block);
+      const vars = sources.map(src => src ? blockOutputName(src) : '[]');
+      const joined = vars.length ? vars.join(', ') : '[]';
+      const merged = 'varMerged' + id;
+      if (type === 'input') {
+        lines.push(out + ' = ' + pythonLiteral(p.dataType, p.dataValue));
+      } else if (type === 'map' && p.mapMode === 'expression') {
+        const args = String(p.mapArgument || 'x').split(',').map(x => x.trim()).filter(Boolean);
+        if (!args.length || args.length !== vars.length) throw new Error('Map(ID:' + id + '): 引数の数と入力ポート数を一致させてください。');
+        if (!args.every(a => /^[A-Za-z_][A-Za-z0-9_]*$/.test(a))) throw new Error('Map(ID:' + id + '): 引数名が不正です。');
+        const expr = String(p.mapExpression || args[0]);
+        // 入力が1つならzipや内側lambdaを使わず、通常のmap/forで簡潔に生成する。
+        if (vars.length === 1) {
+          const source = sources[0];
+          const sourceType = source && source.dataset.type;
+          const sourceParam = source ? readBlockParam(source) : {};
+          const knownList = sourceType === 'map' || sourceType === 'filter' ||
+            (sourceType === 'input' && sourceParam.dataType === 'list');
+          const iterable = knownList ? vars[0] : '[' + vars[0] + ']';
+          if (forLoop) {
+            lines.push(out + ' = []');
+            lines.push('for ' + args[0] + ' in ' + iterable + ':');
+            lines.push('    ' + out + '.append(' + expr + ')');
+          } else {
+            lines.push(out + ' = list(map(lambda ' + args[0] + ': ' + expr + ', ' + iterable + '))');
+          }
+        } else if (forLoop) {
+          lines.push(out + ' = []');
+          lines.push('for ' + args.join(', ') + ' in zip(' + vars.join(', ') + '):');
+          lines.push('    ' + out + '.append(' + expr + ')');
+        } else {
+          lines.push(out + ' = [' + expr + ' for ' + args.join(', ') + ' in zip(' + vars.join(', ') + ')]');
+        }
+      } else if (type === 'map') {
+        lines.push(merged + ' = ' + (vars.length ? '[' + vars.join(', ') + ']' : '[]'));
+        lines.push(merged + ' = [v for part in ' + merged + ' for v in (part if isinstance(part, list) else [part])]');
+        const op = p.mapType;
+        const factor = Number(p.mapFactor || 1), addend = Number(p.mapAddend || 0), exponent = Number(p.mapExponent || 2);
+        const expr = op === 'multiply' ? 'v * ' + (Number.isFinite(factor) ? factor : 1) : op === 'add' ? 'v + ' + (Number.isFinite(addend) ? addend : 0) : op === 'power' ? 'v ** ' + (Number.isFinite(exponent) ? exponent : 2) : 'v';
+        if (forLoop) {
+          lines.push(out + ' = []');
+          lines.push('for v in ' + merged + ':');
+          lines.push('    ' + out + '.append((' + expr + ') if isinstance(v, (int, float)) else v)');
+        } else lines.push(out + ' = [(' + expr + ') if isinstance(v, (int, float)) else v for v in ' + merged + ']');
+      } else if (type === 'filter') {
+        lines.push(merged + ' = ' + (vars.length ? '[' + vars.join(', ') + ']' : '[]'));
+        lines.push(merged + ' = [v for part in ' + merged + ' for v in (part if isinstance(part, list) else [part])]');
+        let cond = 'True';
+        if (p.filterType === 'divisible') {
+          const d = Number(p.filterDivisor || 1); if (!Number.isFinite(d) || d === 0) throw new Error('Filterの除数には0以外の数値を指定してください。');
+          cond = 'isinstance(v, (int, float)) and v % ' + d + ' == 0';
+        } else if (['>', '<', '>=', '<=', 'equal'].includes(p.filterType)) {
+          const t = Number(p.filterThreshold || 0), op = p.filterType === 'equal' ? '==' : p.filterType;
+          cond = 'isinstance(v, (int, float)) and v ' + op + ' ' + t;
+        }
+        if (forLoop) {
+          lines.push(out + ' = []'); lines.push('for v in ' + merged + ':'); lines.push('    if ' + cond + ':'); lines.push('        ' + out + '.append(v)');
+        } else lines.push(out + ' = [v for v in ' + merged + ' if ' + cond + ']');
+      } else if (type === 'reduce') {
+        lines.push(merged + ' = ' + (vars.length ? '[' + vars.join(', ') + ']' : '[]'));
+        lines.push(merged + ' = [v for part in ' + merged + ' for v in (part if isinstance(part, list) else [part])]');
+        lines.push(merged + ' = [v for v in ' + merged + ' if isinstance(v, (int, float))]');
+        const op = p.operation;
+        if (op === 'sum') lines.push(out + ' = sum(' + merged + ')');
+        else if (op === 'avg') lines.push(out + ' = sum(' + merged + ') / len(' + merged + ') if ' + merged + ' else 0');
+        else if (op === 'max') lines.push(out + ' = max(' + merged + ') if ' + merged + ' else 0');
+        else if (op === 'min') lines.push(out + ' = min(' + merged + ') if ' + merged + ' else 0');
+        else if (op === 'product') {
+          lines.push('import math'); lines.push(out + ' = math.prod(' + merged + ')');
+        } else if (op === 'count') lines.push(out + ' = len(' + merged + ')');
+        else lines.push(out + ' = ' + merged + '  # Reduce未設定');
+      } else if (type === 'display') {
+        // 表示ブロックは中間変数を作らず、接続元を直接表示する。
+        lines.push('print(' + (vars[0] || 'None') + ')');
+      } else if (type === 'output') {
+        // Outputブロックも不要な別名変数を作らず、接続元を直接出力する。
+        lines.push('print("Output:", ' + (vars[0] || '[]') + ')');
+      }
+      active.delete(id); emitted.add(id);
+    }
+    try {
+      if (!outputBlocks.length) return '# Outputブロックがありません';
+      outputBlocks.forEach(emit);
+      return lines.join('\n');
+    } catch (err) { return '# 変換エラー: ' + err.message; }
+  }
+  function convertToPython() { return buildPython(false); }
+  function convertToPythonFor() { return buildPython(true); }
+
 </script>
 </body>
 </html>
